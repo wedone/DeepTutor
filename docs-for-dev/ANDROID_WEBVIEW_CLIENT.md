@@ -236,6 +236,7 @@ DeepTutor 的 Web 端在移动端浏览器中已做响应式适配，但浏览�
 ```
 apps/android/
   settings.gradle.kts
+  version.properties
   build.gradle.kts
   gradle.properties
   gradle/wrapper/…
@@ -248,16 +249,16 @@ apps/android/
 
 - 包名 `dev.raaa.deeptutor`，显示名 `DeepTutor`
 - `minSdk 26`，`targetSdk 35`，`compileSdk 35`
-- `versionName` = `deeptutor/__version__.py` 的值（当前 `1.7.2`）
-- `versionCode` = `major * 10000 + minor * 100 + patch`（`1.7.2` → `10702`）
+- `versionName` / `versionCode` 来自 `apps/android/version.properties`，与 DeepTutor 版本解耦；`versionCode` 从 `100000` 起单调递增，避免与历史 `107xx` 冲突
+- 兼容策略：默认兼容旧版 DeepTutor Web；仅功能必须二选一或跨多个大版本 EOL 后才放弃旧版本（详见 `apps/android/README.md`）
 - 图标：以 `web/public/brand/color-logo.png` 生成自适应图标（前景 + 品牌色背景），并提供 512×512 的 Play 商店备用资源
 
 ### 9.2 CI 工作流
 
 新增 `.github/workflows/android-release.yml`：
 
-- 触发：`release: types: [published]`；`workflow_dispatch`（仅产出 artifact，不发布）；PR 或推送到 `dev` 且改动 `apps/android/**` 时构建 debug 作为 artifact。
-- 版本校验：Release tag 必须等于 `v<version>`（`version` 取自 `deeptutor/__version__.py`），否则失败。
+- 触发：推送 `android-v*` tag 时构建并发布；`workflow_dispatch`（仅产出 artifact，不发布）；PR 或推送到 `dev` 且改动 `apps/android/**` 时构建作为 artifact。
+- 版本校验：tag 必须等于 `android-v<versionName>`（`versionName` 取自 `apps/android/version.properties`），否则失败。
 - 步骤：checkout → setup-java 21 (temurin) → setup-android → Gradle 缓存 → 注入版本 → 签名构建 → 上传 Release 资源。
 - 签名 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
 - **Secret 缺失时降级为 `assembleDebug`**，产物命名为 `DeepTutor-Android-v<version>-debug.apk`，并在 workflow 日志中明确标注，保证流程可验证而不静默失败。

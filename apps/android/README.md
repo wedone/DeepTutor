@@ -22,15 +22,31 @@ Windows 下可用 `gradlew.bat`。首次运行需要在 App 内输入服务器�
 
 ## 版本号
 
-`versionName` 与 `versionCode` 直接来自仓库根目录的 `deeptutor/__version__.py`：
+Android 客户端使用**独立版本号**，与 DeepTutor 版本解耦，唯一来源是 [`version.properties`](version.properties)：
 
-- `1.7.2` → `versionName=1.7.2`，`versionCode=10702`（`major*10000 + minor*100 + patch`）。
+- `versionName`：语义化版本（如 `1.0.0`），只有客户端自身有变化时才递增；主版本号变化表示不再兼容旧版 DeepTutor Web。
+- `versionCode`：整数，必须单调递增。当前从 `100000` 起，避免与历史跟随 DeepTutor 的 `107xx` 冲突（否则无法覆盖安装）。
 
-不要手动改 `app/build.gradle.kts` 里的版本，升级 DeepTutor 版本号即可。
+发版时同时修改这两项，Gradle 会读取并写入 `BuildConfig.VERSION_NAME` / `VERSION_CODE`。
+
+## 兼容策略
+
+- 默认保持对旧版 DeepTutor Web 的兼容：客户端升级不要求服务端同步升级。
+- 只有当某项功能必须在新旧行为之间二选一时，才允许放弃对旧版的支持。
+- 其余情况仅在 EOL（跨多个大版本）后停止兼容旧版 DeepTutor Web。
+- 放弃兼容时，必须在对应 Release Notes 中注明最低支持的 DeepTutor Web 版本。
 
 ## 发布
 
-`.github/workflows/android-release.yml` 在 GitHub Release 发布时构建 APK 并上传到该 Release：
+`.github/workflows/android-release.yml` 由 `android-v*` tag 触发，不再跟随 DeepTutor 的 GitHub Release：
+
+```bash
+# 修改 version.properties 后提交，再打 tag
+git tag android-v1.0.0
+git push origin android-v1.0.0
+```
+
+workflow 会校验 tag 与 `version.properties` 一致，构建 APK 并创建/更新同名 Release。PR、`dev` 分支改动和手动触发只构建 artifact，不发布。
 
 - 产物名：`DeepTutor-Android-v<version>.apk`
 - 未配置签名 Secrets 时降级为 `DeepTutor-Android-v<version>-debug.apk`，并在日志中打印警告。

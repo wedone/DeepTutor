@@ -1,17 +1,19 @@
 name: Android Release
 
+# Android 客户端独立发版：版本号来自 apps/android/version.properties，
+# 不再跟随 DeepTutor 的 Release。打 android-v<version> tag 触发发布。
 on:
-  release:
-    types: [published]
+  push:
+    branches: [dev]
+    tags: ["android-v*"]
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/android-release.yml"
   workflow_dispatch:
   pull_request:
     paths:
       - "apps/android/**"
       - ".github/workflows/android-release.yml"
-  push:
-    branches: [dev]
-    paths:
-      - "apps/android/**"
 
 permissions:
   contents: write
@@ -27,12 +29,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify tag matches version
-        if: github.event_name == 'release'
+      - name: Read Android version
+        id: version
         run: |
-          VERSION=$(python3 -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('../../deeptutor/__version__.py').read()).group(1))")
-          if [ "v$VERSION" != "${GITHUB_REF_NAME}" ]; then
-            echo "tag ${GITHUB_REF_NAME} != v$VERSION"
+          VERSION=$(sed -n 's/^versionName=//p' version.properties | tr -d '[:space:]')
+          if [ -z "$VERSION" ]; then
+            echo "version.properties 缺少 versionName"
+            exit 1
+          fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Verify tag matches version
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        run: |
+          if [ "android-v${{ steps.version.outputs.name }}" != "${GITHUB_REF_NAME}" ]; then
+            echo "tag ${GITHUB_REF_NAME} != android-v${{ steps.version.outputs.name }}"
             exit 1
           fi
 
@@ -63,25 +74,32 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ORG_GRADLE_PROJECT_deeptutorDefaultServerUrl: ${{ vars.DEEPTUTOR_ANDROID_DEFAULT_URL }}
         run: |
-          VERSION=$(python3 -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('../../deeptutor/__version__.py').read()).group(1))")
           gradle :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/DeepTutor-Android-v$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk \
+            "$RUNNER_TEMP/DeepTutor-Android-v${{ steps.version.outputs.name }}.apk"
 
       - name: Build debug fallback
         if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
         run: |
-          VERSION=$(python3 -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('../../deeptutor/__version__.py').read()).group(1))")
           echo "::warning::未配置签名 Secrets，产出 debug APK"
           gradle :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/DeepTutor-Android-v$VERSION-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            "$RUNNER_TEMP/DeepTutor-Android-v${{ steps.version.outputs.name }}-debug.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: ${{ runner.temp }}/*.apk
 
-      - name: Attach to release
-        if: github.event_name == 'release'
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/android-v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.ref_name }}" "${{ runner.temp }}"/*.apk --clobber
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${{ runner.temp }}"/*.apk --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${{ runner.temp }}"/*.apk \
+              --title "DeepTutor Android ${{ steps.version.outputs.name }}" \
+              --generate-notes
+          fi

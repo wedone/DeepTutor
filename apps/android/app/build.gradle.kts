@@ -1,23 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-// 版本号唯一来源：仓库根目录的 deeptutor/__version__.py
-val deeptutorVersion: String = run {
-    val file = rootProject.file("../../deeptutor/__version__.py")
+// 版本号唯一来源：apps/android/version.properties。与 DeepTutor 版本解耦，
+// 只有客户端自身变化时才递增，不再跟随 deeptutor/__version__.py。
+val androidVersionProps = Properties().apply {
+    val file = rootProject.file("version.properties")
     require(file.exists()) { "找不到 ${file.path}" }
-    Regex("""__version__\s*=\s*"([^"]+)"""")
-        .find(file.readText())
-        ?.groupValues?.get(1)
-        ?: error("无法从 ${file.path} 解析版本号")
+    file.inputStream().use { load(it) }
 }
-
-// 1.7.2 -> 10702；保证 Android 要求的单调递增整数
-val deeptutorVersionCode: Int = deeptutorVersion
-    .split(".")
-    .let { (it + listOf("0", "0", "0")).take(3) }
-    .let { (major, minor, patch) -> major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt() }
+val androidVersionName: String = (androidVersionProps.getProperty("versionName") ?: "")
+    .trim()
+    .ifEmpty { error("version.properties 缺少 versionName") }
+val androidVersionCode: Int = (androidVersionProps.getProperty("versionCode") ?: "")
+    .trim()
+    .toIntOrNull()
+    ?: error("version.properties 缺少有效的 versionCode")
 
 android {
     namespace = "dev.raaa.deeptutor"
@@ -27,8 +28,8 @@ android {
         applicationId = "dev.raaa.deeptutor"
         minSdk = 26
         targetSdk = 35
-        versionCode = deeptutorVersionCode
-        versionName = deeptutorVersion
+        versionCode = androidVersionCode
+        versionName = androidVersionName
         // CI 注入默认地址；本地构建默认为空，强制首次启动手动输入
         buildConfigField(
             "String",
